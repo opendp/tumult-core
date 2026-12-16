@@ -842,12 +842,7 @@ def test_create_measurement_with_groupby_errors(
         ),
         expectation=pytest.raises(UnsupportedDomainError, match="cannot allow NaNs"),
     ),
-    Case(
-        "sum-float_inf",
-        marks=pytest.mark.xfail(
-            reason="generated output domain erroneously marks column as allow_inf"
-        ),
-    )(
+    Case("sum-float_inf")(
         create_measurement=create_sum_measurement,
         measure_descriptor=SparkFloatColumnDescriptor(
             allow_null=False, allow_nan=False, allow_inf=True

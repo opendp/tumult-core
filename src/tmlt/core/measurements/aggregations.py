@@ -15,7 +15,7 @@ from pyspark.sql import functions as sf
 from pyspark.sql.types import LongType, StructField, StructType
 from typeguard import typechecked
 
-from tmlt.core.domains.numpy_domains import NumpyFloatDomain, NumpyIntegerDomain
+from tmlt.core.domains.numpy_domains import NumpyFloatDomain
 from tmlt.core.domains.pandas_domains import PandasDataFrameDomain, PandasSeriesDomain
 from tmlt.core.domains.spark_domains import (
     SparkDataFrameDomain,
@@ -707,7 +707,6 @@ def create_sum_measurement(
     # help mypy
     assert isinstance(output_measure, (PureDP, RhoZCDP))
     noise_mechanism.check_output_measure(output_measure)
-    sum_aggregation: Transformation
     add_noise_to_series: AddNoiseToSeries
     assert isinstance(groupby_transformation.output_domain, SparkGroupedDataFrameDomain)
     assert isinstance(groupby_transformation.output_metric, (SumOf, RootSumOfSquared))
@@ -742,12 +741,14 @@ def create_sum_measurement(
     noise_scale = calculate_noise_scale(
         d_in=d_mid, d_out=d_out, output_measure=output_measure
     )
-    measure_column_domain = input_domain[measure_column].to_numpy_domain()
-    assert isinstance(measure_column_domain, (NumpyIntegerDomain, NumpyFloatDomain))
+    assert isinstance(sum_aggregation.output_domain, SparkDataFrameDomain)
+    sum_domain = sum_aggregation.output_domain[
+        sum_aggregation.sum_column
+    ].to_numpy_domain()
     if noise_mechanism == NoiseMechanism.LAPLACE:
-        assert isinstance(measure_column_domain, NumpyFloatDomain)
+        assert isinstance(sum_domain, NumpyFloatDomain)
         add_noise_to_series = AddNoiseToSeries(
-            AddLaplaceNoise(scale=noise_scale, input_domain=measure_column_domain)
+            AddLaplaceNoise(scale=noise_scale, input_domain=sum_domain)
         )
     elif noise_mechanism == NoiseMechanism.GEOMETRIC:
         add_noise_to_series = AddNoiseToSeries(AddGeometricNoise(alpha=noise_scale))
@@ -756,13 +757,10 @@ def create_sum_measurement(
             AddDiscreteGaussianNoise(sigma_squared=noise_scale**2)
         )
     else:
-        assert isinstance(measure_column_domain, NumpyFloatDomain)
+        assert isinstance(sum_domain, NumpyFloatDomain)
         add_noise_to_series = AddNoiseToSeries(
-            AddGaussianNoise(
-                sigma_squared=noise_scale**2, input_domain=measure_column_domain
-            )
+            AddGaussianNoise(sigma_squared=noise_scale**2, input_domain=sum_domain)
         )
-    assert isinstance(sum_aggregation.output_domain, SparkDataFrameDomain)
     add_noise_to_column = AddNoiseToColumn(
         input_domain=sum_aggregation.output_domain,
         measure_column=sum_aggregation.sum_column,

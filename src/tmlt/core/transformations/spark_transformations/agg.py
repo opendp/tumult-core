@@ -1005,8 +1005,14 @@ class SumGrouped(Transformation):
             groupby_column: input_domain[groupby_column]
             for groupby_column in input_domain.groupby_columns
         }
+        # Finite clamping bounds also clamp infinite input values.
+        sum_descriptor = (
+            SparkFloatColumnDescriptor()
+            if isinstance(measure_column_descriptor, SparkFloatColumnDescriptor)
+            else measure_column_descriptor
+        )
         output_domain = SparkDataFrameDomain(
-            schema={**groupby_columns_schema, sum_column: input_domain[measure_column]}
+            schema={**groupby_columns_schema, sum_column: sum_descriptor}
         )
         output_metric = (
             OnColumn(sum_column, SumOf(AbsoluteDifference()))
