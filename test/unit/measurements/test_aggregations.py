@@ -2106,7 +2106,7 @@ def test_non_numeric_measure_column(create_measurement_method, extra_args):
     input_domain = SparkDataFrameDomain(
         {"A": SparkStringColumnDescriptor(), "B": SparkIntegerColumnDescriptor()}
     )
-    with pytest.raises(ValueError, match="Measure column must be numeric"):
+    with pytest.raises(UnsupportedDomainError, match="Measure column must be numeric"):
         create_measurement_method(
             input_domain=input_domain,
             input_metric=SymmetricDifference(),

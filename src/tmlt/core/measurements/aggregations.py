@@ -551,7 +551,9 @@ def _validate_numeric_measure_column(
     if not isinstance(
         descriptor, (SparkIntegerColumnDescriptor, SparkFloatColumnDescriptor)
     ):
-        raise ValueError(f"Measure column must be numeric, not {descriptor}")
+        raise UnsupportedDomainError(
+            input_domain, f"Measure column must be numeric, not {descriptor}."
+        )
 
     if descriptor.allow_null:
         raise UnsupportedDomainError(
