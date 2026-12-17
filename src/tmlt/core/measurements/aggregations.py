@@ -15,7 +15,7 @@ from pyspark.sql import functions as sf
 from pyspark.sql.types import LongType, StructField, StructType
 from typeguard import typechecked
 
-from tmlt.core.domains.numpy_domains import NumpyFloatDomain, NumpyIntegerDomain
+from tmlt.core.domains.numpy_domains import NumpyFloatDomain
 from tmlt.core.domains.pandas_domains import PandasDataFrameDomain, PandasSeriesDomain
 from tmlt.core.domains.spark_domains import (
     SparkDataFrameDomain,
@@ -541,12 +541,34 @@ def create_count_distinct_measurement(
 
 
 def _validate_numeric_measure_column(
-    input_domain: SparkDataFrameDomain, measure_column: str
+    input_domain: SparkDataFrameDomain,
+    measure_column: str,
+    *,
+    allow_inf: bool,
 ) -> None:
-    """Raises an error unless ``measure_column`` is numeric."""
-    domain = input_domain[measure_column].to_numpy_domain()
-    if not isinstance(domain, (NumpyIntegerDomain, NumpyFloatDomain)):
-        raise ValueError(f"Measure column must be numeric, not {domain}")
+    """Ensure the measure column disallows nulls and NaNs, and optionally infinities."""
+    descriptor = input_domain[measure_column]
+    if not isinstance(
+        descriptor, (SparkIntegerColumnDescriptor, SparkFloatColumnDescriptor)
+    ):
+        raise UnsupportedDomainError(
+            input_domain, f"Measure column must be numeric, not {descriptor}."
+        )
+
+    if descriptor.allow_null:
+        raise UnsupportedDomainError(
+            input_domain, f"Measure column '{measure_column}' cannot allow null values."
+        )
+    if isinstance(descriptor, SparkFloatColumnDescriptor):
+        if descriptor.allow_nan:
+            raise UnsupportedDomainError(
+                input_domain, f"Measure column '{measure_column}' cannot allow NaNs."
+            )
+        if not allow_inf and descriptor.allow_inf:
+            raise UnsupportedDomainError(
+                input_domain,
+                f"Measure column '{measure_column}' cannot allow infinite values.",
+            )
 
 
 @typechecked
@@ -607,7 +629,7 @@ def create_sum_measurement(
             name to be used for sums in the DataFrame output by the measurement. If
             None, this column will be named "sum(<measure_column>)".
     """
-    _validate_numeric_measure_column(input_domain, measure_column)
+    _validate_numeric_measure_column(input_domain, measure_column, allow_inf=True)
     if isinstance(input_domain[measure_column], SparkIntegerColumnDescriptor):
         _validate_integer_noise_mechanism(noise_mechanism, "integer sum")
         pure_dp_mechanism = NoiseMechanism.GEOMETRIC
@@ -685,7 +707,6 @@ def create_sum_measurement(
     # help mypy
     assert isinstance(output_measure, (PureDP, RhoZCDP))
     noise_mechanism.check_output_measure(output_measure)
-    sum_aggregation: Transformation
     add_noise_to_series: AddNoiseToSeries
     assert isinstance(groupby_transformation.output_domain, SparkGroupedDataFrameDomain)
     assert isinstance(groupby_transformation.output_metric, (SumOf, RootSumOfSquared))
@@ -720,12 +741,14 @@ def create_sum_measurement(
     noise_scale = calculate_noise_scale(
         d_in=d_mid, d_out=d_out, output_measure=output_measure
     )
-    measure_column_domain = input_domain[measure_column].to_numpy_domain()
-    assert isinstance(measure_column_domain, (NumpyIntegerDomain, NumpyFloatDomain))
+    assert isinstance(sum_aggregation.output_domain, SparkDataFrameDomain)
+    sum_domain = sum_aggregation.output_domain[
+        sum_aggregation.sum_column
+    ].to_numpy_domain()
     if noise_mechanism == NoiseMechanism.LAPLACE:
-        assert isinstance(measure_column_domain, NumpyFloatDomain)
+        assert isinstance(sum_domain, NumpyFloatDomain)
         add_noise_to_series = AddNoiseToSeries(
-            AddLaplaceNoise(scale=noise_scale, input_domain=measure_column_domain)
+            AddLaplaceNoise(scale=noise_scale, input_domain=sum_domain)
         )
     elif noise_mechanism == NoiseMechanism.GEOMETRIC:
         add_noise_to_series = AddNoiseToSeries(AddGeometricNoise(alpha=noise_scale))
@@ -734,13 +757,10 @@ def create_sum_measurement(
             AddDiscreteGaussianNoise(sigma_squared=noise_scale**2)
         )
     else:
-        assert isinstance(measure_column_domain, NumpyFloatDomain)
+        assert isinstance(sum_domain, NumpyFloatDomain)
         add_noise_to_series = AddNoiseToSeries(
-            AddGaussianNoise(
-                sigma_squared=noise_scale**2, input_domain=measure_column_domain
-            )
+            AddGaussianNoise(sigma_squared=noise_scale**2, input_domain=sum_domain)
         )
-    assert isinstance(sum_aggregation.output_domain, SparkDataFrameDomain)
     add_noise_to_column = AddNoiseToColumn(
         input_domain=sum_aggregation.output_domain,
         measure_column=sum_aggregation.sum_column,
@@ -841,7 +861,7 @@ def create_average_measurement(
             ``average_column``, ``sod(<measure_column>)``, ``count``, and
             ``midpoint(<measure_column>)``.
     """
-    _validate_numeric_measure_column(input_domain, measure_column)
+    _validate_numeric_measure_column(input_domain, measure_column, allow_inf=True)
     _validate_continuous_noise_mechanism(noise_mechanism, "average")
     if not average_column:
         average_column = f"avg({measure_column})"
@@ -1130,7 +1150,7 @@ def create_variance_measurement(
             "count", "midpoint(<measure_column>)", and
             "midpoint_of_squares(<measure_column>)".
     """
-    _validate_numeric_measure_column(input_domain, measure_column)
+    _validate_numeric_measure_column(input_domain, measure_column, allow_inf=True)
     _validate_continuous_noise_mechanism(noise_mechanism, "variance")
     if variance_column is None:
         variance_column = f"var({measure_column})"
@@ -1487,7 +1507,7 @@ def create_standard_deviation_measurement(
             "sos(<measure_column>)", "count", "midpoint(<measure_column>)", and
             "midpoint_of_squares(<measure_column>)".
     """
-    _validate_numeric_measure_column(input_domain, measure_column)
+    _validate_numeric_measure_column(input_domain, measure_column, allow_inf=True)
     _validate_continuous_noise_mechanism(noise_mechanism, "standard deviation")
     if isinstance(output_measure, ApproxDP):
         epsilon, delta = ApproxDPBudget(d_out).value
@@ -1640,6 +1660,8 @@ def create_quantile_measurement(
             output by the measurement. If None, this column will be named
             "q_(<quantile>)_(<measure_column>)".
     """
+    _validate_numeric_measure_column(input_domain, measure_column, allow_inf=True)
+
     if isinstance(output_measure, ApproxDP):
         epsilon, delta = ApproxDPBudget(d_out).value
         if delta > 0:
@@ -1964,6 +1986,8 @@ def create_bounds_measurement(
             output by the measurement. If None, this column will be named
             "lower_bound(<measure_column>)".
     """
+    _validate_numeric_measure_column(input_domain, measure_column, allow_inf=False)
+
     d_in = ExactNumber(d_in)
     alpha: ExactNumber
 

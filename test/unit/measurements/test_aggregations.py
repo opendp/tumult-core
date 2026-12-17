@@ -5,6 +5,8 @@
 import functools
 import random
 import re
+from contextlib import AbstractContextManager
+from contextlib import nullcontext as does_not_raise
 from typing import Any, Callable, Generator, List, Optional, Tuple, Union, cast
 
 import numpy as np
@@ -26,6 +28,7 @@ from tmlt.core.exceptions import (
     DomainMismatchError,
     MetricMismatchError,
     UnsupportedCombinationError,
+    UnsupportedDomainError,
     UnsupportedMeasureError,
     UnsupportedMetricError,
     UnsupportedNoiseMechanismError,
@@ -803,6 +806,306 @@ def test_create_measurement_with_groupby_errors(
             ),
             **extra_args,
         )
+
+
+@parametrize(
+    Case("sum-integer")(
+        create_measurement=create_sum_measurement,
+        measure_descriptor=SparkIntegerColumnDescriptor(allow_null=False),
+    ),
+    Case("sum-float")(
+        create_measurement=create_sum_measurement,
+        measure_descriptor=SparkFloatColumnDescriptor(
+            allow_null=False, allow_nan=False, allow_inf=False
+        ),
+    ),
+    Case("sum-integer_null")(
+        create_measurement=create_sum_measurement,
+        measure_descriptor=SparkIntegerColumnDescriptor(allow_null=True),
+        expectation=pytest.raises(
+            UnsupportedDomainError, match="cannot allow null values"
+        ),
+    ),
+    Case("sum-float_null")(
+        create_measurement=create_sum_measurement,
+        measure_descriptor=SparkFloatColumnDescriptor(
+            allow_null=True, allow_nan=False, allow_inf=False
+        ),
+        expectation=pytest.raises(
+            UnsupportedDomainError, match="cannot allow null values"
+        ),
+    ),
+    Case("sum-float_nan")(
+        create_measurement=create_sum_measurement,
+        measure_descriptor=SparkFloatColumnDescriptor(
+            allow_null=False, allow_nan=True, allow_inf=False
+        ),
+        expectation=pytest.raises(UnsupportedDomainError, match="cannot allow NaNs"),
+    ),
+    Case("sum-float_inf")(
+        create_measurement=create_sum_measurement,
+        measure_descriptor=SparkFloatColumnDescriptor(
+            allow_null=False, allow_nan=False, allow_inf=True
+        ),
+    ),
+    Case("average-integer")(
+        create_measurement=create_average_measurement,
+        measure_descriptor=SparkIntegerColumnDescriptor(allow_null=False),
+    ),
+    Case("average-float")(
+        create_measurement=create_average_measurement,
+        measure_descriptor=SparkFloatColumnDescriptor(
+            allow_null=False, allow_nan=False, allow_inf=False
+        ),
+    ),
+    Case("average-integer_null")(
+        create_measurement=create_average_measurement,
+        measure_descriptor=SparkIntegerColumnDescriptor(allow_null=True),
+        expectation=pytest.raises(
+            UnsupportedDomainError, match="cannot allow null values"
+        ),
+    ),
+    Case("average-float_nullable")(
+        create_measurement=create_average_measurement,
+        measure_descriptor=SparkFloatColumnDescriptor(
+            allow_null=True, allow_nan=False, allow_inf=False
+        ),
+        expectation=pytest.raises(
+            UnsupportedDomainError, match="cannot allow null values"
+        ),
+    ),
+    Case("average-float_nan")(
+        create_measurement=create_average_measurement,
+        measure_descriptor=SparkFloatColumnDescriptor(
+            allow_null=False, allow_nan=True, allow_inf=False
+        ),
+        expectation=pytest.raises(UnsupportedDomainError, match="cannot allow NaNs"),
+    ),
+    Case("average-float_inf")(
+        create_measurement=create_average_measurement,
+        measure_descriptor=SparkFloatColumnDescriptor(
+            allow_null=False, allow_nan=False, allow_inf=True
+        ),
+    ),
+    Case("variance-integer")(
+        create_measurement=create_variance_measurement,
+        measure_descriptor=SparkIntegerColumnDescriptor(allow_null=False),
+    ),
+    Case("variance-float")(
+        create_measurement=create_variance_measurement,
+        measure_descriptor=SparkFloatColumnDescriptor(
+            allow_null=False, allow_nan=False, allow_inf=False
+        ),
+    ),
+    Case("variance-integer_null")(
+        create_measurement=create_variance_measurement,
+        measure_descriptor=SparkIntegerColumnDescriptor(allow_null=True),
+        expectation=pytest.raises(
+            UnsupportedDomainError, match="cannot allow null values"
+        ),
+    ),
+    Case("variance-float_null")(
+        create_measurement=create_variance_measurement,
+        measure_descriptor=SparkFloatColumnDescriptor(
+            allow_null=True, allow_nan=False, allow_inf=False
+        ),
+        expectation=pytest.raises(
+            UnsupportedDomainError, match="cannot allow null values"
+        ),
+    ),
+    Case("variance-float_nan")(
+        create_measurement=create_variance_measurement,
+        measure_descriptor=SparkFloatColumnDescriptor(
+            allow_null=False, allow_nan=True, allow_inf=False
+        ),
+        expectation=pytest.raises(UnsupportedDomainError, match="cannot allow NaNs"),
+    ),
+    Case("variance-float_inf")(
+        create_measurement=create_variance_measurement,
+        measure_descriptor=SparkFloatColumnDescriptor(
+            allow_null=False, allow_nan=False, allow_inf=True
+        ),
+    ),
+    Case("standard_deviation-integer")(
+        create_measurement=create_standard_deviation_measurement,
+        measure_descriptor=SparkIntegerColumnDescriptor(allow_null=False),
+    ),
+    Case("standard_deviation-float")(
+        create_measurement=create_standard_deviation_measurement,
+        measure_descriptor=SparkFloatColumnDescriptor(
+            allow_null=False, allow_nan=False, allow_inf=False
+        ),
+    ),
+    Case("standard_deviation-integer_null")(
+        create_measurement=create_standard_deviation_measurement,
+        measure_descriptor=SparkIntegerColumnDescriptor(allow_null=True),
+        expectation=pytest.raises(
+            UnsupportedDomainError, match="cannot allow null values"
+        ),
+    ),
+    Case("standard_deviation-float_null")(
+        create_measurement=create_standard_deviation_measurement,
+        measure_descriptor=SparkFloatColumnDescriptor(
+            allow_null=True, allow_nan=False, allow_inf=False
+        ),
+        expectation=pytest.raises(
+            UnsupportedDomainError, match="cannot allow null values"
+        ),
+    ),
+    Case("standard_deviation-float_nan")(
+        create_measurement=create_standard_deviation_measurement,
+        measure_descriptor=SparkFloatColumnDescriptor(
+            allow_null=False, allow_nan=True, allow_inf=False
+        ),
+        expectation=pytest.raises(UnsupportedDomainError, match="cannot allow NaNs"),
+    ),
+    Case("standard_deviation-float_inf")(
+        create_measurement=create_standard_deviation_measurement,
+        measure_descriptor=SparkFloatColumnDescriptor(
+            allow_null=False, allow_nan=False, allow_inf=True
+        ),
+    ),
+    Case("quantile-integer")(
+        create_measurement=create_quantile_measurement,
+        measure_descriptor=SparkIntegerColumnDescriptor(allow_null=False),
+    ),
+    Case("quantile-float")(
+        create_measurement=create_quantile_measurement,
+        measure_descriptor=SparkFloatColumnDescriptor(
+            allow_null=False, allow_nan=False, allow_inf=False
+        ),
+    ),
+    Case("quantile-integer_null")(
+        create_measurement=create_quantile_measurement,
+        measure_descriptor=SparkIntegerColumnDescriptor(allow_null=True),
+        expectation=pytest.raises(
+            UnsupportedDomainError, match="cannot allow null values"
+        ),
+    ),
+    Case("quantile-float_null")(
+        create_measurement=create_quantile_measurement,
+        measure_descriptor=SparkFloatColumnDescriptor(
+            allow_null=True, allow_nan=False, allow_inf=False
+        ),
+        expectation=pytest.raises(
+            UnsupportedDomainError, match="cannot allow null values"
+        ),
+    ),
+    Case("quantile-float_nan")(
+        create_measurement=create_quantile_measurement,
+        measure_descriptor=SparkFloatColumnDescriptor(
+            allow_null=False, allow_nan=True, allow_inf=False
+        ),
+        expectation=pytest.raises(UnsupportedDomainError, match="cannot allow NaNs"),
+    ),
+    Case("quantile-float_inf")(
+        create_measurement=create_quantile_measurement,
+        measure_descriptor=SparkFloatColumnDescriptor(
+            allow_null=False, allow_nan=False, allow_inf=True
+        ),
+    ),
+    Case("bounds-integer")(
+        create_measurement=create_bounds_measurement,
+        measure_descriptor=SparkIntegerColumnDescriptor(allow_null=False),
+    ),
+    Case("bounds-float")(
+        create_measurement=create_bounds_measurement,
+        measure_descriptor=SparkFloatColumnDescriptor(
+            allow_null=False, allow_nan=False, allow_inf=False
+        ),
+    ),
+    Case("bounds-integer_null")(
+        create_measurement=create_bounds_measurement,
+        measure_descriptor=SparkIntegerColumnDescriptor(allow_null=True),
+        expectation=pytest.raises(
+            UnsupportedDomainError, match="cannot allow null values"
+        ),
+    ),
+    Case("bounds-float_null")(
+        create_measurement=create_bounds_measurement,
+        measure_descriptor=SparkFloatColumnDescriptor(
+            allow_null=True, allow_nan=False, allow_inf=False
+        ),
+        expectation=pytest.raises(
+            UnsupportedDomainError, match="cannot allow null values"
+        ),
+    ),
+    Case("bounds-float_nan")(
+        create_measurement=create_bounds_measurement,
+        measure_descriptor=SparkFloatColumnDescriptor(
+            allow_null=False, allow_nan=True, allow_inf=False
+        ),
+        expectation=pytest.raises(UnsupportedDomainError, match="cannot allow NaNs"),
+    ),
+    Case("bounds-float_inf")(
+        create_measurement=create_bounds_measurement,
+        measure_descriptor=SparkFloatColumnDescriptor(
+            allow_null=False, allow_nan=False, allow_inf=True
+        ),
+        expectation=pytest.raises(
+            UnsupportedDomainError, match="cannot allow infinite values"
+        ),
+    ),
+)
+@parametrize(Case("grouped")(grouped=True), Case("ungrouped")(grouped=False))
+def test_create_measurement_measure_column_domain(
+    spark,
+    create_measurement: Callable,
+    grouped: bool,
+    measure_descriptor: SparkColumnDescriptor,
+    expectation: AbstractContextManager | None,
+):
+    """Check handling of measure column domain during construction."""
+    domain = SparkDataFrameDomain(
+        {
+            "group": SparkStringColumnDescriptor(),
+            "value": measure_descriptor,
+            "unrelated": SparkFloatColumnDescriptor(
+                allow_null=True, allow_nan=True, allow_inf=True
+            ),
+        }
+    )
+    metric = SymmetricDifference()
+    groupby = (
+        GroupBy(
+            input_domain=domain,
+            input_metric=metric,
+            use_l2=False,
+            group_keys=spark.createDataFrame([("a",)], ["group"]),
+        )
+        if grouped
+        else None
+    )
+
+    extra_args: dict[str, Any] = {}
+    if create_measurement is create_bounds_measurement:
+        extra_args["threshold"] = 0.9
+    elif create_measurement is create_quantile_measurement:
+        extra_args.update(lower=0, upper=10)
+        extra_args["quantile"] = 0.5
+    else:
+        extra_args.update(lower=0, upper=10)
+        extra_args["noise_mechanism"] = (
+            NoiseMechanism.GEOMETRIC
+            if (
+                create_measurement is create_sum_measurement
+                and isinstance(measure_descriptor, SparkIntegerColumnDescriptor)
+            )
+            else NoiseMechanism.LAPLACE
+        )
+
+    with expectation if expectation is not None else does_not_raise():
+        measurement = create_measurement(
+            input_domain=domain,
+            input_metric=metric,
+            output_measure=PureDP(),
+            d_in=1,
+            d_out=1,
+            groupby_transformation=groupby,
+            measure_column="value",
+            **extra_args,
+        )
+        assert measurement.input_domain == domain
 
 
 @parametrize(
@@ -1779,27 +2082,11 @@ def test_unsupported_output_measure_for_noise_mechanism(
             "upper": sp.Integer(10),
         },
     ),
-    Case(
-        "bounds",
-        marks=pytest.mark.xfail(
-            reason=(
-                "create_bounds_measurement does not yet validate numeric"
-                " measure_column; opendp/tumult-core#73"
-            ),
-        ),
-    )(
+    Case("bounds")(
         create_measurement_method=create_bounds_measurement,
         extra_args={"measure_column": "A", "threshold": 0.5},
     ),
-    Case(
-        "quantile",
-        marks=pytest.mark.xfail(
-            reason=(
-                "create_quantile_measurement does not yet validate numeric"
-                " measure_column; opendp/tumult-core#73"
-            ),
-        ),
-    )(
+    Case("quantile")(
         create_measurement_method=create_quantile_measurement,
         extra_args={
             "measure_column": "A",
@@ -1814,7 +2101,7 @@ def test_non_numeric_measure_column(create_measurement_method, extra_args):
     input_domain = SparkDataFrameDomain(
         {"A": SparkStringColumnDescriptor(), "B": SparkIntegerColumnDescriptor()}
     )
-    with pytest.raises(ValueError, match="Measure column must be numeric"):
+    with pytest.raises(UnsupportedDomainError, match="Measure column must be numeric"):
         create_measurement_method(
             input_domain=input_domain,
             input_metric=SymmetricDifference(),

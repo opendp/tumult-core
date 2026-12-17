@@ -7,6 +7,10 @@ Changelog
 Unreleased
 ----------
 
+Changed
+~~~~~~~
+- Functions in :mod:`tmlt.core.measurements.aggregations` now more consistently raise :exc:`.UnsupportedDomainError` rather than :exc:`ValueError` when passed disallowed input domains.
+
 Removed
 ~~~~~~~
 - :class:`~tmlt.core.transformations.spark_transformations.join.PublicJoin`, :class:`~tmlt.core.transformations.spark_transformations.join.PrivateJoin`, and :class:`~tmlt.core.transformations.spark_transformations.join.PrivateJoinOnIDs` no longer support joining on floating-point columns.
@@ -17,13 +21,15 @@ Fixed
 - :class:`~tmlt.core.transformations.spark_transformations.agg.Sum` and :class:`~tmlt.core.transformations.spark_transformations.agg.SumGrouped` now require clamping bounds of integer columns to be at most :math:`2^{23}` in absolute value, so the sum cannot overflow. Larger bounds can be used after casting the column to floating-point with :class:`~tmlt.core.transformations.spark_transformations.cast.CastToFloat`.
 - :class:`~tmlt.core.transformations.spark_transformations.agg.SumGrouped` now requires clamping bounds to be in :math:`[-2^{970}, 2^{970}]`, like :class:`~tmlt.core.transformations.spark_transformations.agg.Sum`.
 - Fixed a bug where hash-based truncation distinguished ``-0.0`` from ``0.0``, which could cause stability underestimation in :class:`~tmlt.core.transformations.spark_transformations.join.PrivateJoin` with :attr:`~tmlt.core.transformations.spark_transformations.join.TruncationStrategy.TRUNCATE`.
+- Fixed a number of bugs with the validation of ``measure_column`` in the measurement constructors from :mod:`tmlt.core.measurements.aggregations`.
+  Previously, passing measure columns containing nulls or NaNs was only disallowed inconsistently, and :func:`.create_partition_selection_measurement` and :func:`.create_bounds_measurement` did not validate their measure columns at all.
 
 .. _v0.20.0:
 
 0.20.0 - 2026-10-19
 -------------------
 
-This release adds support for Python 3.13 and 3.14. 
+This release adds support for Python 3.13 and 3.14.
 It adds a human-readable ``format`` method for Core components, new classes to define derived components, and a new transformation to cast integer columns to floating-point.
 It also simplifies the library's dependency tree, completes support for truncation using multiple columns as grouping columns, renames a number of objects to improve terminology consistency with Tumult Analytics, and fixes several privacy-impacting issues.
 
